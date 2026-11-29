@@ -1,0 +1,33 @@
+{
+  "Moonlit Harbor": {
+    "anilistId": 100000,
+    "mangadexId": "00000000-0000-0000-0000-000000000000",
+    "mangadexTitle": "Moonlit Harbor",
+    "mangadexVolumes": 4,
+    "volumeMapUsable": true,
+    "volumeSource": "wikipedia: List of Moonlit Harbor chapters",
+    "volumes": {
+      "1": 7,
+      "2": 16,
+      "3": 25,
+      "4": 34
+    },
+    "wikipediaChecked": true
+  },
+  "Moonlit Harbor - Deluxe Edition": {
+    "anilistId": 100000,
+    "note": "deluxe edition, 2 original volumes per book, so this map is written by hand",
+    "volumes": {
+      "1": 16,
+      "2": 34
+    }
+  },
+  "Paper Lanterns (2019)": {
+    "anilistId": 100001,
+    "searchTitle": "Chouchin",
+    "note": "the folder name finds nothing on Wikipedia, so searchTitle gives it another name"
+  },
+  "Some Artbook": {
+    "skip": true
+  }
+}

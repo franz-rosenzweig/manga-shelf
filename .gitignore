@@ -1,0 +1,19 @@
+# real settings and anything with a token in it
+settings.env
+*.env
+!settings.example.env
+*token*
+# state: what's in your library and what was copied
+series-map.json
+track-map.json
+processed.json
+flagged.json
+komga.json
+last-run.json
+*.bak*
+*.tmp
+.lock
+.track.lock
+state/
+__pycache__/
+.venv/
