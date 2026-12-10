@@ -5,12 +5,16 @@ Source  MANGA_SRC (or --src): the folder your torrent client puts finished
         manga downloads in. Turn on the client's incomplete-download folder,
         so nothing appears here until a torrent is done.
 Target  MANGA_LIBRARY (or --dst): <Series>/<Series> vNN.cbz, one folder per
-        series, the layout Komga and similar readers expect.
+        series, the layout Komga and similar readers expect. With KOMGA_URL
+        and KOMGA_API_KEYS set, it asks Komga to scan the library after a copy,
+        instead of waiting for Komga's own scan.
 
 Files are COPIED, never moved, so the torrent client keeps seeding the
 original. Delete the download by hand once you are done seeding.
 
-Naming. Release tags in ( ) [ ] { } are dropped. "v1", "Vol. 01", "Volume_01"
+Naming. Release tags in ( ) [ ] { } are dropped, except a title that is itself
+in brackets at the start ("[Starlit Stage] v01"), used when nothing else names
+the series. "v1", "Vol. 01", "Volume_01"
 become vNN (padding follows the source, minimum two digits). "ch. 5", "c5",
 "#5" or a bare trailing number ("Moonlit Harbor 148") become cNNN. A file with
 neither is a one-shot and keeps just the series title. A file whose own name
@@ -228,6 +232,41 @@ def series_from_parents(rel):
     return ""
 
 
+LEAD_BRACKET_RE = re.compile(r"^\s*\[([^\]]+)\]")
+NOT_A_TITLE_RE = re.compile(r"^(?:digital|scan(?:s|lation)?|eng(?:lish)?|complete|v?\d+(?:\s*-\s*v?\d+)?|"
+                            r"(?:19|20)\d{2}(?:\s*-\s*(?:19|20)\d{2})?)$", re.I)
+
+
+def bracket_title(name):
+    """A title written in square brackets at the start of a name: "[Starlit Stage] v01 (2023)".
+
+    Brackets usually hold a release group ("[Group] Moonlit Harbor v01"), so parse() drops them,
+    which leaves nothing at all of a series whose own title is in brackets. Only used when
+    neither the name nor the folders gave a title (series_for)."""
+    m = LEAD_BRACKET_RE.match(name)
+    if not m:
+        return ""
+    title = clean_series(m.group(1).replace("_", " "))
+    if not title or NOT_A_TITLE_RE.match(title) or GENERIC_DIR_RE.match(title):
+        return ""
+    return title
+
+
+def series_for(rel):
+    """(series, how): from the file's own name, else its folders, else a bracketed title."""
+    p = parse(rel.name)
+    if p.series:
+        return p.series, ""
+    series = series_from_parents(rel)
+    if series:
+        return series, "  (title taken from folder)"
+    for part in [rel] + [q for q in rel.parents if q.name]:
+        series = bracket_title(part.name)
+        if series:
+            return series, "  (title taken from [brackets])"
+    return "", ""
+
+
 def series_key(text):
     t = TAGS_RE.sub(" ", text).replace("_", " ")
     t = EDITION_RE.sub(" ", t)
@@ -333,6 +372,29 @@ def notify(title, message):
     return done.returncode == 0
 
 
+def komga_scan(dst):
+    """Ask Komga to scan the library now, so a new volume shows up without waiting for Komga's
+    own scan. Needs KOMGA_URL and KOMGA_API_KEYS (an admin account's key may scan); KOMGA_ROOT is
+    the library's path as Komga sees it, if that differs. Quiet when unset or unreachable."""
+    import urllib.request
+    url = os.environ.get("KOMGA_URL", "").strip().rstrip("/")
+    keys = [k.strip() for k in os.environ.get("KOMGA_API_KEYS", "").split(",") if k.strip()]
+    if not (url and keys):
+        return None
+    root = (os.environ.get("KOMGA_ROOT", "").strip() or str(dst)).rstrip("/")
+    for key in keys:
+        head = {"X-API-Key": key}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url + "/api/v1/libraries", headers=head), timeout=20) as r:
+                lib = next(l for l in json.load(r) if l["root"].rstrip("/") == root)
+            urllib.request.urlopen(urllib.request.Request(
+                f"{url}/api/v1/libraries/{lib['id']}/scan", method="POST", headers=head), timeout=20).close()
+            return True
+        except Exception:
+            continue
+    return False
+
+
 def copy_atomic(src, dest):
     tmp = dest.with_name("." + dest.name + ".part")
     try:
@@ -365,8 +427,7 @@ def explain(names, dst, smap):
     for name in names:
         rel = Path(name)
         p = parse(rel.name)
-        series = p.series or series_from_parents(rel)
-        via = "" if p.series or not series else "  (title taken from folder)"
+        series, via = series_for(rel)
         key = series_key(series) if series else ""
         folder, how = lib.resolve(series, key) if key else ("?", "no series in name or folders")
         ext = rel.suffix if EXT_RE.match(rel.suffix) else ".cbz"
@@ -456,7 +517,7 @@ def main():
             continue
 
         p = parse(path.name)
-        series = p.series or series_from_parents(path.relative_to(args.src))
+        series, _ = series_for(path.relative_to(args.src))
         if not series:
             if rel not in flagged:
                 new_flags[rel] = "cannot tell which series this is"
@@ -496,6 +557,7 @@ def main():
                 continue
             ledger[rel] = {"size": st.st_size, "mtime": int(st.st_mtime),
                            "status": "copied", "dest": f"{folder}/{dest.name}"}
+            flagged.pop(rel, None)    # flagged on an earlier run, shelved now
             smap[key] = folder
         copied.append((folder, label, how == "new"))
         lib.remember(folder, p.number, dest.name)
@@ -525,6 +587,8 @@ def main():
     if not args.dry_run:
         save_json(ledger_path, ledger)
         save_json(smap_path, smap)
+        if copied and komga_scan(args.dst) is False:
+            log("komga scan not asked: no key could; Komga's own scan will find them")
 
     # one notification per run, only when something happened
     parts = []

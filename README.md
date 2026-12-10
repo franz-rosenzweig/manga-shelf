@@ -25,7 +25,8 @@ nothing shows up in the finished folder halfway through.
 
 ### How it names things
 
-- Release tags in `( )`, `[ ]` and `{ }` are dropped.
+- Release tags in `( )`, `[ ]` and `{ }` are dropped. The one exception is a title that's itself in
+  brackets at the start, like `[Starlit Stage] v01`: when nothing else names the series, that's the title.
 - `v1`, `Vol. 01` and `Volume_01` become `v01`. The padding follows the source, with at least two
   digits, and an omnibus `v08-09-10` becomes `v08-10`.
 - `ch. 5`, `c5`, `#5` or a bare trailing number (`Moonlit Harbor 148`) become `c148`.
@@ -152,6 +153,9 @@ These are the reason the scripts look the way they do, so I'd keep them.
 - Python 3.9 or newer on Linux. Nothing to install with pip.
 - For `manga-track`: Komga with an API key for each account you read with, and an AniList
   account. MangaDex and Wikipedia are read without an account.
+- Optional for `manga-import`: with Komga's address and an admin account's key, it asks Komga to
+  scan the library as soon as it has copied something, so a new volume shows up without waiting
+  for Komga's own scan.
 
 ## Setting it up
 
